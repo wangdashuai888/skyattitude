@@ -57,7 +57,7 @@ static const char PAGE[] PROGMEM = R"HTML(<!doctype html>
 <section class="card"><canvas id="horizon" width="360" height="360" aria-label="Live attitude preview"></canvas><div class="readings"><div><span id="label1">Pitch</span><strong class="number" id="pitch">—</strong></div><div><span id="label2">Roll</span><strong class="number" id="roll">—</strong></div></div><p id="state" class="notice">Connecting…</p><small id="battery"></small></section>
 <section class="card"><h2>Display and mounting</h2><form id="settings"><label for="style">Instrument style</label><select name="style" id="style"><option value="0">Classic attitude</option><option value="1">Glass cockpit</option><option value="2">Vintage attitude</option><option value="3">Night attitude</option><option value="4">Tilt indicator</option><option value="5">Boeing inspired</option><option value="6">Airbus inspired</option><option value="7">Cessna inspired</option></select><small>Swipe left or right on the device to change faces. Tilt indicator: the aircraft follows roll, and the ball shows sideways tilt. Aircraft themes are visual interpretations, not manufacturer instruments.</small><label for="brightness">Brightness <output id="brightnessValue">200</output> / 255</label><input id="brightness" name="brightness" type="range" min="10" max="255" value="200"><label for="rotation">Mounting rotation</label><select name="rotation" id="rotation"><option value="0">0°</option><option value="90">90° clockwise</option><option value="180">180°</option><option value="270">270° clockwise</option></select><small>Rotates the display and sensor axes together. Calibrate again after changing the mount.</small><label class="check"><input type="checkbox" id="demo" name="demo"> Demo mode — generated motion, not sensor readings</label><button type="submit">Save settings</button></form><p id="result" role="status" aria-live="polite"></p></section>
 <section class="card"><h2>Level calibration</h2><p>Place the device in any orientation you want to use as zero, and keep it still. Calibration measures gyro bias and sets this position as level. Successful calibration is saved and restored after power-on. Recalibrate if you change the mounting position.</p><button id="calibrate" disabled>Calibrate level</button><p><small>You can also hold the instrument screen for one second, then release when prompted.</small></p></section>
-<section class="card"><h2>Connection and updates</h2><p id="network"></p><p><a href="/update">Upload firmware from this browser</a></p><p id="updateStatus" role="status"></p><p id="releaseLink" hidden><a href="https://github.com/wangdashuai888/skyattitude/releases/latest">Download the latest release</a></p><small>Built from SkyGlass display, touch, battery and web setup code. Prototype for demonstration; not a flight instrument.</small></section>
+<section class="card"><h2>Connection and updates</h2><p id="network"></p><p><a href="/update">Upload firmware from this browser</a></p><p id="updateStatus" role="status"></p><button id="installUpdate" type="button" hidden>Install update</button><p id="installError" role="status" hidden></p><p id="releaseLink" hidden><a href="https://github.com/wangdashuai888/skyattitude/releases/latest">Download the latest release</a></p><small>Built from SkyGlass display, touch, battery and web setup code. Prototype for demonstration; not a flight instrument.</small></section>
 </main><script>
 const token='%TOKEN%';let sample=null,loaded=false,receivedAt=0;const $=id=>document.getElementById(id);const canvas=$('horizon'),ctx=canvas.getContext('2d');
 const palettes=[['#17669e','#87522f','#ffffff','#ffe56b'],['#0879c2','#49362c','#ffffff','#ff62de'],['#456b76','#66513d','#f5e9c8','#ffc86a'],['#071b17','#10110b','#83c595','#b5ff86'],['#10151b','#10151b','#f2f3ed','#ffffff'],['#1274bc','#754728','#ffffff','#ffe343'],['#1687c9','#81502f','#ffffff','#ffff00'],['#367a9b','#79543c','#fff3d4','#ffb640']];
@@ -90,11 +90,24 @@ async function post(path,data){const r=await fetch(path,{method:'POST',headers:{
 $('brightness').oninput=()=>{$('brightnessValue').textContent=$('brightness').value};
 $('settings').onsubmit=async e=>{e.preventDefault();try{await post('/api/settings',new URLSearchParams({brightness:$('brightness').value,rotation:$('rotation').value,style:$('style').value,demo:$('demo').checked?'1':'0'}));$('result').textContent='Settings saved.'}catch(e){$('result').textContent=e.message}};
 $('calibrate').onclick=async()=>{try{await post('/api/calibrate','');$('result').textContent='Calibration requested. Keep the device still for two seconds.'}catch(e){$('result').textContent=e.message}};
-function showUpdate(status, version){
- $('releaseLink').hidden=status!=='available';
- $('updateStatus').textContent=status==='available'?'Firmware '+version+' is available. Download SkyAttitude-ota.bin, then upload it above.':status==='current'?'Firmware is up to date.':status==='unavailable'?'Could not check for updates. The device will retry.':status==='pending'?'Checking for updates…':'';
+let startingInstall=false;
+$('installUpdate').onclick=async()=>{
+ const version=sample?.latestVersion;
+ if(startingInstall||!sample?.canInstallUpdate||!confirm('Install firmware '+version+' and restart SkyAttitude?'))return;
+ startingInstall=true;
+ $('installError').hidden=true;
+ showUpdate(sample.updateStatus,version,true,'running');
+ try{await post('/api/update/install',new URLSearchParams({version}));}
+ catch(e){$('installError').textContent=e.message;$('installError').hidden=false;}
+ finally{startingInstall=false;}
+};
+function showUpdate(status, version, canInstall, install){
+ const busy=startingInstall||install==='running'||install==='restarting';
+ $('installUpdate').hidden=!canInstall||busy;
+ $('releaseLink').hidden=status!=='available'||busy||!!canInstall;
+ $('updateStatus').textContent=busy?'Installing firmware. Keep the device powered while it restarts.':install==='failed'?'Installation failed. The current firmware is still running.':status==='available'?'Firmware '+version+' is available.'+(canInstall?'':' Download SkyAttitude-ota.bin, then upload it above.'):status==='current'?'Firmware is up to date.':status==='unavailable'?'Could not check for updates. The device will retry.':status==='pending'?'Checking for updates…':'';
 }
-async function refresh(){try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1800)});if(!r.ok)throw Error();const previousStyle=sample?.style;sample=await r.json();if(loaded&&Number($('style').value)===previousStyle)$('style').value=sample.style;receivedAt=Date.now();const turn=sample.style===4;$('label1').textContent='Pitch';$('label2').textContent='Roll';$('pitch').textContent=sample.valid?sample.pitch.toFixed(1)+'°':'—';$('roll').textContent=sample.valid?sample.roll.toFixed(1)+'°':'—';$('state').textContent=sample.demo?'DEMO — generated motion':sample.calibrating?'Calibrating — keep still':sample.valid?'Live onboard sensor':'Sensor unavailable or awaiting calibration';$('battery').textContent=sample.battery>=0?'Battery '+sample.battery+'%':'USB power / battery unavailable';$('calibrate').disabled=sample.demo;$('network').textContent=sample.network;$('version').textContent=sample.version;showUpdate(sample.updateStatus,sample.latestVersion);if(!loaded){$('brightness').value=sample.brightness;$('brightnessValue').textContent=sample.brightness;$('rotation').value=sample.rotation;$('style').value=sample.style;$('demo').checked=sample.demo;loaded=true}}catch(e){showUpdate();$('state').textContent='Connection lost — readings unavailable';$('pitch').textContent='—';$('roll').textContent='—';$('calibrate').disabled=true;receivedAt=0}draw();setTimeout(refresh,350)}refresh();
+async function refresh(){try{const r=await fetch('/api/status',{cache:'no-store',signal:AbortSignal.timeout(1800)});if(!r.ok)throw Error();const previousStyle=sample?.style;sample=await r.json();if(loaded&&Number($('style').value)===previousStyle)$('style').value=sample.style;receivedAt=Date.now();const turn=sample.style===4;$('label1').textContent='Pitch';$('label2').textContent='Roll';$('pitch').textContent=sample.valid?sample.pitch.toFixed(1)+'°':'—';$('roll').textContent=sample.valid?sample.roll.toFixed(1)+'°':'—';$('state').textContent=sample.demo?'DEMO — generated motion':sample.calibrating?'Calibrating — keep still':sample.valid?'Live onboard sensor':'Sensor unavailable or awaiting calibration';$('battery').textContent=sample.battery>=0?'Battery '+sample.battery+'%':'USB power / battery unavailable';$('calibrate').disabled=sample.demo;$('network').textContent=sample.network;$('version').textContent=sample.version;showUpdate(sample.updateStatus,sample.latestVersion,sample.canInstallUpdate,sample.installStatus);if(!loaded){$('brightness').value=sample.brightness;$('brightnessValue').textContent=sample.brightness;$('rotation').value=sample.rotation;$('style').value=sample.style;$('demo').checked=sample.demo;loaded=true}}catch(e){showUpdate();$('state').textContent='Connection lost — readings unavailable';$('pitch').textContent='—';$('roll').textContent='—';$('calibrate').disabled=true;receivedAt=0}draw();setTimeout(refresh,350)}refresh();
 </script></body></html>)HTML";
 
 static const char UPDATE_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SkyAttitude firmware update</title><style>:root{color-scheme:dark}body{background:#071018;color:#e6edf5;font:17px system-ui;max-width:650px;margin:40px auto;padding:20px}a{color:#6ad5ff}p{line-height:1.6}button,input{font:inherit;margin:12px 0}button{background:#6ad5ff;color:#071018;border:0;padding:12px 20px;border-radius:8px}progress{display:block;width:100%;height:24px}#result{min-height:60px}</style></head><body><a href="/">← SkyAttitude</a><h1>Update firmware</h1><p>Select the SkyAttitude ESP32-S3 <strong>application .bin</strong> file. Do not select a merged USB-flashing image, bootloader or partition file. Keep the device powered until it restarts.</p><form id="upload"><input id="file" type="file" accept=".bin" required><br><button id="submit" type="submit">Upload and restart</button></form><progress id="progress" max="100" value="0"></progress><p id="result" role="status" aria-live="polite"></p><script>
@@ -122,6 +135,10 @@ bool authorizedMutation() {
     if (web.header("X-SkyAttitude-Token") == csrf) return true;
     json(403, "{\"error\":\"Reload this device page before changing settings.\"}");
     return false;
+}
+bool directInstallBusy() {
+    const auto state = release_check::installStatus();
+    return state == release_check::Install::Running || state == release_check::Install::Restarting;
 }
 void loadSettings() {
     Preferences p;
@@ -159,7 +176,7 @@ void receiveUpload() {
         if (web.header("X-SkyAttitude-Token") != csrf) {
             failUpload(403, "Reload the update page before uploading."); return;
         }
-        if (rebootAt || Update.isRunning()) {
+        if (rebootAt || Update.isRunning() || directInstallBusy()) {
             failUpload(409, "An update or restart is already in progress."); return;
         }
         String filename = file.filename;
@@ -242,6 +259,15 @@ void configureRoutes() {
         web.send(200, "text/html; charset=utf-8", html);
     });
     web.on("/update", HTTP_POST, completeUpload, receiveUpload);
+    web.on("/api/update/install", HTTP_POST, []() {
+        if (!authorizedMutation()) return;
+        if (uploadState.seen || rebootAt || Update.isRunning() ||
+            !release_check::requestInstall(web.arg("version").c_str())) {
+            json(409, "{\"error\":\"The update is unavailable or an installation is already in progress.\"}");
+            return;
+        }
+        json(202, "{\"ok\":true}");
+    });
     web.on("/", HTTP_GET, []() {
         String html = FPSTR(PAGE);
         html.replace("%TOKEN%", csrf);
@@ -269,6 +295,12 @@ void configureRoutes() {
             release.status == ReleaseStatus::Current ? "current" :
             release.status == ReleaseStatus::Unavailable ? "unavailable" : "pending";
         doc["latestVersion"] = String(release.version);
+        doc["canInstallUpdate"] = release.status == ReleaseStatus::Available && release.sha256[0];
+        const auto install = release_check::installStatus();
+        using InstallStatus = release_check::Install;
+        doc["installStatus"] = install == InstallStatus::Running ? "running" :
+            install == InstallStatus::Failed ? "failed" :
+            install == InstallStatus::Restarting ? "restarting" : "idle";
         doc["network"] = statusText;
         if (web.arg("diagnostics") == "1") {
             doc["ota"] = otaEnabled;
@@ -360,6 +392,8 @@ void attitude_web_loop() {
         uploadState = UploadState{};
     }
     if (portalUp) wm.process();
+    if (!rebootAt && release_check::installStatus() == release_check::Install::Restarting)
+        rebootAt = now + 2000;
     if (rebootAt && (int32_t)(now - rebootAt) >= 0) ESP.restart();
     if (WiFi.status() != WL_CONNECTED) {
         if (webUp) { stopServices(); disconnectedAt = now; }
@@ -391,7 +425,7 @@ void attitude_web_loop() {
     const String ip = WiFi.localIP().toString();
     snprintf(statusText, sizeof(statusText), "http://%s.local / %s", BOARD_HOSTNAME, ip.c_str());
     web.handleClient();
-    if (otaUp && !uploadState.seen) ArduinoOTA.handle();
+    if (otaUp && !uploadState.seen && !directInstallBusy()) ArduinoOTA.handle();
 }
 
 const AttitudeSettings &attitude_web_settings() { return settings; }

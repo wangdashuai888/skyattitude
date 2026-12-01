@@ -2,6 +2,14 @@
 
 An aircraft-style attitude indicator for the **Waveshare ESP32-S3-Touch-AMOLED-1.75**, built from SkyGlass. This first prototype uses the onboard QMI8658 motion sensor and runs without an internet connection. It is a demonstration tilt indicator, not an aircraft flight instrument.
 
+## Version 0.2.0: install updates from the device
+
+When the web UI finds a newer release with a firmware checksum, choose
+**Install update**. SkyAttitude downloads it over HTTPS, verifies the checksum,
+and restarts into the verified image. The manual firmware upload is available
+for first upgrading from an older firmware version or for troubleshooting.
+Devices running the v0.1.10 test build can install v0.2.0 directly.
+
 ## Version 0.1.9: quieter web UI
 
 The web UI and its regular status response omit sensor and touch diagnostics
@@ -18,7 +26,7 @@ and upload it at `http://skyattitude.local/update`.
 After Wi-Fi connects and the clock synchronizes, the firmware checks the
 SkyAttitude release feed over HTTPS in the background. The device web UI reports
 newer versions and links to the download. Successful checks repeat every six
-hours. Installation remains a manual upload.
+hours. Version 0.1.8 required a manual upload to install an update.
 
 GitHub Actions tests and builds the ESP32-S3 target on main and pull requests.
 To publish, push a tag matching `FW_VERSION` (for example, `v0.1.8`). The tag

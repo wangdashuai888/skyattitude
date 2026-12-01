@@ -47,7 +47,8 @@ jobs:
             0x0 "$build/bootloader.bin" 0x8000 "$build/partitions.bin" \
             0xe000 "$boot_app0" 0x10000 "$build/firmware.bin"
           (cd release && sha256sum *.bin > SHA256SUMS.txt)
-          printf '{"schema":1,"target":"esp32-s3-amoled-175","version":"%s"}\n' "$version" > site/update.json
+          read -r digest _ < <(sha256sum site/firmware.bin)
+          printf '{"schema":1,"target":"esp32-s3-amoled-175","version":"%s","sha256":"%s"}\n' "$version" "$digest" > site/update.json
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag'
         with:

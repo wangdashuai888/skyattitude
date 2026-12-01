@@ -32,6 +32,8 @@ const esp_partition_t *esp_ota_get_next_update_partition(void*) {return &mockPar
 struct JsonDocument { String value; String &operator[](const char*){return value;} };
 void serializeJson(JsonDocument &doc,String &out){out=doc.value;}
 uint32_t rebootAt=0;
+bool remoteBusy=false;
+bool directInstallBusy(){return remoteBusy;}
 uint32_t millis(){return 100;}
 char csrf[]="valid-token";
 int responseCode=0;
@@ -60,5 +62,6 @@ int main(){
     reset();web.headers["X-Firmware-Size"]="99999999999999999999999";event(UPLOAD_FILE_START);chunk(b,0,320);finish();completeUpload();assert(responseCode==400&&Update.begins==0);
     reset();event(UPLOAD_FILE_START);chunk(b,0,320);chunk(b,0,1);finish(321);completeUpload();assert(responseCode==400&&Update.aborts==1&&Update.ends==0);
     reset();completeUpload();assert(responseCode==400&&Update.begins==0&&rebootAt==0);
-    std::cout<<"Firmware upload callback tests passed (13 scenarios).\n";
+    reset();remoteBusy=true;event(UPLOAD_FILE_START);chunk(b,0,320);finish();completeUpload();assert(responseCode==409&&Update.begins==0);
+    std::cout<<"Firmware upload callback tests passed (14 scenarios).\n";
 }
