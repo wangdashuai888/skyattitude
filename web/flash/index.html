@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SkyAttitude USB Installer</title>
+  <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+  <style>
+    :root { color-scheme: dark; font: 17px/1.55 system-ui; background: #09121b; color: #e7eef5; }
+    main { max-width: 38rem; margin: 10vh auto; padding: 1.5rem; }
+    h1 { margin-bottom: .3rem; }
+    a { color: #82d9ff; }
+    button { border: 0; border-radius: 8px; padding: .7rem 1.1rem; background: #82d9ff;
+             color: #09121b; font: inherit; font-weight: 650; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>SkyAttitude USB Installer</h1>
+    <p>Firmware v__FWVER__ for the Waveshare ESP32-S3 Touch AMOLED 1.75.</p>
+    <p>Open this page in desktop Chrome or Edge, plug the board in with a USB data cable, then choose its serial port.</p>
+    <esp-web-install-button manifest="manifest.json">
+      <button slot="activate">Install SkyAttitude</button>
+      <span slot="unsupported">Open in desktop Chrome or Edge to install over USB.</span>
+    </esp-web-install-button>
+    <p>To update an existing installation over Wi-Fi, download SkyAttitude-ota.bin from
+      <a href="https://github.com/wangdashuai888/skyattitude/releases/latest">the latest release</a>
+      and upload it on <a href="http://skyattitude.local/update">the device’s update page</a>.</p>
+  </main>
+</body>
+</html>

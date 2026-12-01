@@ -1,0 +1,6 @@
+.pio/
+.pio-core/
+.tools/
+.venv/
+build/
+__pycache__/

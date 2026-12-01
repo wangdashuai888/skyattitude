@@ -1,0 +1,99 @@
+name: Build and publish SkyAttitude
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install toolchain manager
+        run: pip install platformio esptool==4.8.1
+      - name: Run portable tests
+        run: |
+          python tools/test_filter.py
+          python tools/test_touch.py
+          python tools/test_upload.py
+          node tools/test_web.cjs
+      - name: Build ESP32-S3 firmware
+        run: pio run -e esp32-s3-amoled-175
+      - name: Package firmware and browser installer
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version=$(sed -nE 's/^#define FW_VERSION "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' src/config.h)
+          test -n "$version"
+          test "$GITHUB_REF_NAME" = "v$version"
+          build=.pio/build/esp32-s3-amoled-175
+          boot_app0="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+          mkdir -p site release
+          cp web/flash/index.html web/flash/manifest.json site/
+          sed -i "s/__FWVER__/$version/g" site/index.html site/manifest.json
+          cp "$build/bootloader.bin" "$build/partitions.bin" "$build/firmware.bin" "$boot_app0" site/
+          cp "$build/firmware.bin" release/SkyAttitude-ota.bin
+          python -m esptool --chip esp32s3 merge_bin -o release/SkyAttitude-esp32s3.bin \
+            --flash_mode dio --flash_freq 80m --flash_size 16MB \
+            0x0 "$build/bootloader.bin" 0x8000 "$build/partitions.bin" \
+            0xe000 "$boot_app0" 0x10000 "$build/firmware.bin"
+          (cd release && sha256sum *.bin > SHA256SUMS.txt)
+          printf '{"schema":1,"target":"esp32-s3-amoled-175","version":"%s"}\n' "$version" > site/update.json
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: release-binaries
+          path: release/
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref_type == 'tag'
+        with:
+          path: site/
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-binaries
+          path: release
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
+          body: |
+            For the Waveshare ESP32-S3 Touch AMOLED 1.75.
+            Install over USB with the [browser installer](https://wangdashuai888.github.io/skyattitude/),
+            or flash the merged SkyAttitude-esp32s3.bin at offset 0x0.
+            To update an installed device, upload SkyAttitude-ota.bin at http://skyattitude.local/update.
+
+  deploy:
+    if: github.ref_type == 'tag'
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: skyattitude-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
