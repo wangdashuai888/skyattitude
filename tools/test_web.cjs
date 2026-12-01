@@ -1,19 +1,15 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync(require('path').join(__dirname,'../src/attitude_web.cpp'),'utf8');
 const page=source.split('R"HTML(')[1].split(')HTML"')[0],js=page.split('<script>')[1].split('</script>')[0];
+assert.doesNotMatch(page, /id="(?:ota|sensorStatus|touchStatus)"/);
 let texts=[],rotations=[],arcs=[],request;
 const ctx=new Proxy({}, {get:(_,key)=> (...args)=>{if(key==='fillText')texts.push(args[0]);if(key==='rotate')rotations.push(args[0]);if(key==='arc')arcs.push(args);},set:()=>true});
 const nodes={};for(const m of page.matchAll(/id="([^"]+)"/g))nodes[m[1]]={value:'0',checked:false,textContent:'',getContext:()=>ctx};
 const data={style:0,valid:true,pitch:8,roll:20,turnRate:3,slip:6,calibrating:false,demo:false,battery:80,brightness:200,rotation:0};
-const sandbox={document:{getElementById:id=>{assert(nodes[id],id);return nodes[id]}},Date,Math,URLSearchParams,AbortSignal,setTimeout:()=>{},fetch:async(path,options)=>{if(options?.method==='POST')request=options.body;return {ok:true,json:async()=>({...data})}}};
+const sandbox={document:{getElementById:id=>{assert(nodes[id],id);return nodes[id]}},Date,Math,URLSearchParams,AbortSignal,setTimeout:()=>{},fetch:async(path,options)=>{if(options?.method==='POST')request=options.body;else assert.equal(path,'/api/status');return {ok:true,json:async()=>({...data})}}};
 vm.createContext(sandbox);vm.runInContext(js,sandbox);
 (async()=>{
  await new Promise(r=>setImmediate(r));
- data.touchDiagnostics={polls:30,readFailures:2,maxGapMs:300,maxFrameMs:280,lastContacts:1};
- await vm.runInContext('refresh()',sandbox);
- assert(nodes.touchStatus.textContent.includes('30 checks'));
- assert(nodes.touchStatus.textContent.includes('2 read errors'));
- assert(nodes.touchStatus.textContent.includes('300 ms'));
  data.updateStatus='available';data.latestVersion='0.2.0';
  await vm.runInContext('refresh()',sandbox);
  assert(nodes.updateStatus.textContent.includes('0.2.0'));

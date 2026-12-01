@@ -2,6 +2,12 @@
 
 An aircraft-style attitude indicator for the **Waveshare ESP32-S3-Touch-AMOLED-1.75**, built from SkyGlass. This first prototype uses the onboard QMI8658 motion sensor and runs without an internet connection. It is a demonstration tilt indicator, not an aircraft flight instrument.
 
+## Version 0.1.9: quieter web UI
+
+The web UI and its regular status response omit sensor and touch diagnostics
+and the developer OTA status. For troubleshooting, open
+`http://skyattitude.local/api/status?diagnostics=1` to request those fields.
+
 ## Version 0.1.8: firmware update checks
 
 Use the [USB browser installer](https://wangdashuai888.github.io/skyattitude/)
@@ -41,7 +47,7 @@ after drawing finishes, on the same thread as the other I2C devices. Queue
 overflow cancels an incomplete gesture instead of inventing a release. On a
 calibration request, the IMU is refreshed before checking its freshness.
 
-The homepage shows a touch timing summary. `/api/status` exposes full
+The opt-in status response (`/api/status?diagnostics=1`) exposes
 `touchDiagnostics`: polling/read-error counts, longest polling gap and redraw,
 queue overflows and last contact state.
 These are cumulative since boot. Calibration itself still needs a stationary
@@ -62,7 +68,7 @@ new initialization after five seconds. XYZ data is read directly from 0x35,
 bracketed by sensor timestamps. Saturation remains rejected, but identifies the
 axis and raw value; between-sample polls no longer erase that error.
 
-The homepage and `/api/status` expose `sensorDiagnostics`: revision, status,
+The opt-in status response exposes `sensorDiagnostics`: revision, status,
 raw accelerometer/gyro axes, accepted/rejected sample counts, recoveries and age.
 This is a recovery/diagnostic release for reported saturated readings; the
 specific cause on the affected board and physical recovery are not yet verified.
