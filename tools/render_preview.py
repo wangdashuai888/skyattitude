@@ -92,7 +92,8 @@ def png_from_bmp(path):
 def images():
     names = ["level", "pitch-bank", "invalid", "demo", "calibrating",
              "touch-holding", "touch-release", "touch-accepted", "touch-refused",
-             "classic", "glass", "vintage", "night", "tilt-right", "tilt-left", "tilt-invalid", "tilt-demo", "boeing", "airbus", "cessna"]
+             "classic", "glass", "vintage", "night", "tilt-right", "tilt-left", "tilt-invalid", "tilt-demo", "boeing", "airbus", "cessna",
+             "battery-footer", "power-screen", "power-waiting"]
     for name in names:
         png_from_bmp(BUILD / (name + ".bmp"))
     try:

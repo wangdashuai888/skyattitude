@@ -6,6 +6,10 @@ void attitude_view_create();
 void attitude_view_update(float pitch, float roll, bool valid, bool calibrating, bool demo, float turnRate = 0, float slip = 0);
 void attitude_view_set_style(uint8_t style);
 void attitude_view_set_status(const char *text);
+void attitude_view_set_battery(int percent, bool charging);
+void attitude_view_set_power_page(bool visible);
+void attitude_view_set_power_message(const char *message, bool waiting);
+void attitude_view_set_power_cb(void (*cb)());
 void attitude_view_set_calibrate_cb(bool (*cb)());
 void attitude_view_set_face_step_cb(bool (*cb)(int step));
 // Raw report: -1 unavailable, 0 release, 1 single, >=2 multi-touch. Returns the

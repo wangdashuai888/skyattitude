@@ -461,5 +461,7 @@ void attitude_web_publish(float newPitch, float newRoll, bool newValid, bool new
 }
 void attitude_web_set_calibrate_cb(bool (*cb)()) { calibrateCb = cb; }
 const char *attitude_web_status() { return statusText; }
+bool attitude_web_is_online() { return webUp; }
+bool attitude_web_update_busy() { return uploadState.seen || rebootAt || directInstallBusy() || Update.isRunning(); }
 
 void attitude_web_set_sensor_status(const char *message) { snprintf(sensorStatus, sizeof(sensorStatus), "%s", message ? message : ""); }

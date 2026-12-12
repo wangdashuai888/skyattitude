@@ -28,6 +28,11 @@ const Palette palettes[] = {
 };
 bool s_valid = false, s_calibrating = false, s_demo = false;
 char s_status[64] = "Starting sensor";
+int s_battery = -1;
+bool s_charging = false;
+bool s_power_page = false, s_power_waiting = false, s_power_target = false;
+const char *s_power_message = nullptr;
+void (*s_power_cb)() = nullptr;
 bool (*s_calibrate_cb)() = nullptr;
 bool (*s_face_step_cb)(int) = nullptr;
 TouchHold s_touch_hold;
@@ -132,6 +137,19 @@ void draw(lv_event_t *event) {
     lv_obj_get_coords(s_view, &bounds);
     const int cx = bounds.x1 + SCREEN_W / 2;
     const int cy = bounds.y1 + SCREEN_H / 2;
+    if (s_power_page) {
+        text(ctx, cx, cy - UI_S(142), UI_S(270), "POWER", 0xFFFFFF, &lv_font_montserrat_20);
+        text(ctx, cx, cy - UI_S(76), UI_S(350), "Hold for one second, then release", 0xAAB4BD);
+        panel(ctx, cx, cy - UI_S(28), UI_S(252), UI_S(56), s_power_waiting ? 0x263D52 : 0x7D262B);
+        text(ctx, cx, cy - UI_S(10), UI_S(250), s_power_waiting ? "Cancel shutdown" : "Shut down",
+             0xFFFFFF, &lv_font_montserrat_20);
+        if (s_power_message) text(ctx, cx, cy + UI_S(55), UI_S(360), s_power_message, 0xFFE56B);
+        if (s_power_target && s_touch_message)
+            text(ctx, cx, cy + UI_S(87), UI_S(320), s_touch_message, 0xFFFFFF);
+        text(ctx, cx, cy + UI_S(118), UI_S(325), "Reconnect USB to turn it back on", 0xAAB4BD);
+        text(ctx, cx, cy + UI_S(161), UI_S(235), "Swipe to return", 0xAAB4BD);
+        return;
+    }
     const int radius = UI_S(217);
     lv_area_t circle = {static_cast<lv_coord_t>(cx - radius), static_cast<lv_coord_t>(cy - radius),
                         static_cast<lv_coord_t>(cx + radius), static_cast<lv_coord_t>(cy + radius)};
@@ -273,7 +291,18 @@ void draw(lv_event_t *event) {
     text(ctx, cx + UI_S(63), cy + UI_S(126), UI_S(112), "ROLL", p.muted, &lv_font_montserrat_12);
     text(ctx, cx - UI_S(63), cy + UI_S(143), UI_S(112), pitch, p.ink, &lv_font_montserrat_20);
     text(ctx, cx + UI_S(63), cy + UI_S(143), UI_S(112), roll, p.ink, &lv_font_montserrat_20);
-    text(ctx, cx, cy + UI_S(181), UI_S(235), s_status, p.ink, &lv_font_montserrat_12);
+    if (*s_status) {
+        text(ctx, cx, cy + UI_S(181), UI_S(235), s_status, p.ink, &lv_font_montserrat_12);
+    } else if (s_battery >= 0) {
+        const char *icon = s_battery > 80 ? LV_SYMBOL_BATTERY_FULL :
+                           s_battery > 55 ? LV_SYMBOL_BATTERY_3 :
+                           s_battery > 35 ? LV_SYMBOL_BATTERY_2 :
+                           s_battery > 12 ? LV_SYMBOL_BATTERY_1 : LV_SYMBOL_BATTERY_EMPTY;
+        char gauge[32];
+        snprintf(gauge, sizeof(gauge), "%s%s %d%%", s_charging ? LV_SYMBOL_CHARGE : "", icon, s_battery);
+        text(ctx, cx, cy + UI_S(181), UI_S(235), gauge,
+             s_battery <= 15 && !s_charging ? 0xFF8585 : p.ink);
+    }
     text(ctx, cx, cy - UI_S(205), UI_S(260), turn ? "SKYATTITUDE" : p.name, p.ink, &lv_font_montserrat_12);
 
     if (mask_id != LV_MASK_ID_INV) lv_draw_mask_remove_id(mask_id);
@@ -319,15 +348,39 @@ void attitude_view_update(float pitch, float roll, bool valid, bool calibrating,
     s_valid = valid;
     s_calibrating = calibrating;
     s_demo = demo;
-    if (s_view) lv_obj_invalidate(s_view);
+    if (s_view && !s_power_page) lv_obj_invalidate(s_view);
 }
 
 void attitude_view_set_status(const char *value) {
     if (!value) value = "";
     if (strncmp(s_status, value, sizeof(s_status) - 1) == 0) return;
     snprintf(s_status, sizeof(s_status), "%s", value);
+    if (s_view && !s_power_page) lv_obj_invalidate(s_view);
+}
+
+void attitude_view_set_battery(int percent, bool charging) {
+    if (percent < 0 || percent > 100) percent = -1;
+    if (s_battery == percent && s_charging == charging) return;
+    s_battery = percent;
+    s_charging = charging;
+    if (s_view && !s_power_page && !*s_status) lv_obj_invalidate(s_view);
+}
+
+void attitude_view_set_power_page(bool visible) {
+    if (s_power_page == visible) return;
+    s_power_page = visible;
+    s_power_target = false;
     if (s_view) lv_obj_invalidate(s_view);
 }
+
+void attitude_view_set_power_message(const char *message, bool waiting) {
+    if (s_power_message == message && s_power_waiting == waiting) return;
+    s_power_message = message;
+    s_power_waiting = waiting;
+    if (s_view && s_power_page) lv_obj_invalidate(s_view);
+}
+
+void attitude_view_set_power_cb(void (*cb)()) { s_power_cb = cb; }
 
 void attitude_view_set_calibrate_cb(bool (*cb)()) { s_calibrate_cb = cb; }
 
@@ -335,20 +388,32 @@ void attitude_view_set_face_step_cb(bool (*cb)(int step)) { s_face_step_cb = cb;
 
 bool attitude_view_touch_sample(int contacts, uint32_t nowMs, int x, int y) {
     const TouchHold::Result result = s_touch_hold.update(contacts, nowMs, x, y);
+    if (s_power_page && contacts == 1 && result.pressed) {
+        const bool onButton = abs(x - SCREEN_W / 2) <= UI_S(126) && abs(y - SCREEN_H / 2) <= UI_S(28);
+        s_power_target = onButton && (result.heldMs == 0 || s_power_target);
+    }
     if (result.trigger) {
-        const bool accepted = s_calibrate_cb && s_calibrate_cb();
-        touch_message(accepted ? "KEEP STILL - LEVELING" : "LEVEL REQUEST REFUSED", nowMs);
+        if (s_power_page) {
+            if (s_power_target && s_power_cb) s_power_cb();
+            touch_message(nullptr, nowMs);
+        } else {
+            const bool accepted = s_calibrate_cb && s_calibrate_cb();
+            touch_message(accepted ? "KEEP STILL - LEVELING" : "LEVEL REQUEST REFUSED", nowMs);
+        }
     } else if (result.cancelled) {
         touch_message("TOUCH LOST - TRY AGAIN", nowMs);
     } else if (result.faceStep) {
         const bool saved = s_face_step_cb && s_face_step_cb(result.faceStep);
         touch_message(saved ? nullptr : "COULD NOT SAVE FACE", nowMs);
-    } else if (result.pressed && !result.moved) {
-        touch_message(result.armed ? "RELEASE TO LEVEL" : "HOLD 1 SECOND TO LEVEL", nowMs, true);
+    } else if (result.pressed && !result.moved && (!s_power_page || s_power_target)) {
+        const char *prompt = s_power_page ? (result.armed ? "Release to confirm" : "Keep holding") :
+                             (result.armed ? "RELEASE TO LEVEL" : "HOLD 1 SECOND TO LEVEL");
+        touch_message(prompt, nowMs, true);
     } else if (s_touch_message_persistent ||
                (s_touch_message && uint32_t(nowMs - s_touch_message_at) >= 2500)) {
         touch_message(nullptr, nowMs);
     }
+    if (!result.pressed) s_power_target = false;
     return result.pressed;
 }
 

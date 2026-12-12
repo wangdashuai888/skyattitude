@@ -12,13 +12,85 @@ static bool displayReady = false;
 static bool sensorReady = false;
 static uint32_t lastSensorRetry = 0, lastFrame = 0, lastBattery = 0;
 static int batteryPercent = -1;
+static bool wifiSetupComplete = false;
 static uint8_t appliedBrightness = 0;
 static uint16_t appliedRotation = 65535;
+static bool powerPage = false;
+enum class Shutdown { Idle, Waiting, CuttingPower };
+static Shutdown shutdownState = Shutdown::Idle;
+static uint32_t powerPollAt = 0, usbAbsentAt = 0, powerCutAt = 0;
+static bool usbAbsent = false;
+
+static void resetShutdown(const char *message = nullptr) {
+    shutdownState = Shutdown::Idle;
+    usbAbsent = false;
+    attitude_view_set_power_message(message, false);
+}
+
+static void requestShutdown() {
+    if (shutdownState == Shutdown::CuttingPower) return;
+    if (shutdownState == Shutdown::Waiting) {
+        resetShutdown("Shutdown cancelled");
+        return;
+    }
+    if (attitude_web_update_busy()) {
+        resetShutdown("Firmware update in progress");
+        return;
+    }
+    bool usb;
+    if (!battery_usb_present(usb)) {
+        resetShutdown("Cannot read power controller");
+    } else if (!battery_present()) {
+        resetShutdown("Unplug USB to turn off");
+    } else {
+        shutdownState = Shutdown::Waiting;
+        attitude_view_set_power_message(usb ? "Unplug USB to shut down" : "Shutting down", true);
+    }
+}
+
+static void pollShutdown(uint32_t now) {
+    if (shutdownState == Shutdown::CuttingPower) {
+        if (now - powerCutAt >= 1500) resetShutdown("Power-off did not complete");
+        return;
+    }
+    if (shutdownState != Shutdown::Waiting || now - powerPollAt < 200) return;
+    powerPollAt = now;
+    if (attitude_web_update_busy()) {
+        resetShutdown("Firmware update in progress");
+        return;
+    }
+    bool usb;
+    if (!battery_usb_present(usb) || usb) {
+        usbAbsent = false;
+        attitude_view_set_power_message("Unplug USB to shut down", true);
+        return;
+    }
+    if (!usbAbsent) {
+        usbAbsent = true;
+        usbAbsentAt = now;
+        attitude_view_set_power_message("Shutting down", true);
+    }
+    // Confirm the USB supply has been absent continuously before cutting power.
+    if (now - usbAbsentAt < 500) return;
+    if (!battery_shutdown()) {
+        resetShutdown("Power-off failed");
+        return;
+    }
+    shutdownState = Shutdown::CuttingPower;
+    powerCutAt = now;
+    attitude_view_set_power_message("Shutting down", false);
+}
 
 static bool stepFace(int step) {
-    const uint8_t style = (attitude_web_settings().style + step + 8) % 8;
-    if (!attitude_web_save_style(style)) return false;
-    attitude_view_set_style(style);
+    constexpr int powerPageIndex = 8;
+    if (shutdownState == Shutdown::CuttingPower) return false;
+    const int current = powerPage ? powerPageIndex : attitude_web_settings().style;
+    const uint8_t next = (current + step + 9) % 9;
+    if (next != powerPageIndex && !attitude_web_save_style(next)) return false;
+    powerPage = next == powerPageIndex;
+    resetShutdown(); // Leaving the Power screen cancels a pending shutdown.
+    attitude_view_set_power_page(powerPage);
+    if (!powerPage) attitude_view_set_style(next);
     return true;
 }
 
@@ -34,11 +106,13 @@ void setup() {
     Serial.begin(115200);
     Serial.printf("\nSkyAttitude %s — standalone attitude prototype\n", FW_VERSION);
     battery_begin();
+    lastBattery = millis() - 2000;
     displayReady = display::begin();
     if (displayReady) {
         attitude_view_create();
         attitude_view_set_calibrate_cb(calibrate);
         attitude_view_set_face_step_cb(stepFace);
+        attitude_view_set_power_cb(requestShutdown);
     }
     sensorReady = imu_begin();
     attitude_web_set_calibrate_cb(calibrate);
@@ -47,6 +121,7 @@ void setup() {
 
 void loop() {
     const uint32_t now = millis();
+    pollShutdown(now);
     const auto &settings = attitude_web_settings();
     if (settings.rotation != appliedRotation) {
         if (displayReady) display::setRotation(settings.rotation);
@@ -66,6 +141,8 @@ void loop() {
     if (now - lastBattery >= 2000) {
         lastBattery = now;
         batteryPercent = battery_present() ? battery_percent() : -1;
+        if (displayReady)
+            attitude_view_set_battery(batteryPercent, batteryPercent >= 0 && battery_charging());
     }
     if (now - lastFrame >= 33) {
         lastFrame = now;
@@ -89,9 +166,9 @@ void loop() {
             attitude_view_update(pitch, state.roll, state.valid,
                                  state.calibrating, settings.demo, state.turnRate, state.slip);
             const char *network = attitude_web_status();
-            attitude_view_set_status(!settings.demo && (!state.valid || state.calibrating) ? imu_status() :
-                strstr(network, "http://") ? "skyattitude.local" :
-                strstr(network, "Wi-Fi setup:") ? "AP: SkyAttitude-Setup" : "Wi-Fi connecting");
+            wifiSetupComplete = wifiSetupComplete || attitude_web_is_online();
+            attitude_view_set_status(strstr(network, "Wi-Fi setup:") ? "AP: SkyAttitude-Setup" :
+                wifiSetupComplete ? "" : "Wi-Fi connecting");
         }
     }
     if (displayReady) display::loop();

@@ -18,3 +18,5 @@ void attitude_web_publish(float pitch, float roll, bool valid, bool calibrating,
 void attitude_web_set_calibrate_cb(bool (*cb)());
 void attitude_web_set_sensor_status(const char *message);
 const char *attitude_web_status();
+bool attitude_web_is_online();
+bool attitude_web_update_busy();

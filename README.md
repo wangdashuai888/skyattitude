@@ -2,6 +2,16 @@
 
 An aircraft-style attitude indicator for the **Waveshare ESP32-S3-Touch-AMOLED-1.75**, built from SkyGlass. This first prototype uses the onboard QMI8658 motion sensor and runs without an internet connection. It is a demonstration tilt indicator, not an aircraft flight instrument.
 
+## Version 0.2.2: battery and shutdown
+
+Once Wi-Fi setup is complete, the footer shows the battery percentage and
+charging state. The battery display stays blank on USB-only units.
+
+Swipe left past the Cessna face to reach **Power**. Hold **Shut down** for one
+second, then release. With USB connected and a battery installed, unplug USB
+to finish shutting down. Hold **Cancel shutdown** or swipe away to cancel
+while waiting. Reconnect USB to power the device back on.
+
 ## Version 0.2.1: pitch direction
 
 The horizon now rises when the device tilts forward, so the aircraft symbol
