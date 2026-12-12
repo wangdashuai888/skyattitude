@@ -2,6 +2,13 @@
 
 An aircraft-style attitude indicator for the **Waveshare ESP32-S3-Touch-AMOLED-1.75**, built from SkyGlass. This first prototype uses the onboard QMI8658 motion sensor and runs without an internet connection. It is a demonstration tilt indicator, not an aircraft flight instrument.
 
+## Version 0.2.1: pitch direction
+
+The horizon now rises when the device tilts forward, so the aircraft symbol
+points into the ground side of the display. To restore the previous direction,
+select **Reverse pitch direction** under **Display and mounting**, then save.
+The choice applies to the screen and web preview and is saved across restarts.
+
 ## Version 0.2.0: install updates from the device
 
 When the web UI finds a newer release with a firmware checksum, choose

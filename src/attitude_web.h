@@ -6,6 +6,7 @@ struct AttitudeSettings {
     uint16_t rotation = 0;
     bool demo = false;
     uint8_t style = 0; // Classic, Glass, Vintage, Night, Tilt, Boeing, Airbus, Cessna
+    bool reversePitch = false;
 };
 
 // All calls belong to the Arduino loop thread. No display or I2C access here.

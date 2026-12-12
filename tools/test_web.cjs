@@ -11,6 +11,14 @@ const sandbox={document:{getElementById:id=>{assert(nodes[id],id);return nodes[i
 vm.createContext(sandbox);vm.runInContext(js,sandbox);
 (async()=>{
  await new Promise(r=>setImmediate(r));
+ assert.equal(nodes.reversePitch.checked,false);
+ nodes.reversePitch.checked=true;
+ nodes.brightness.value='200';
+ await nodes.settings.onsubmit({preventDefault(){}});
+ assert.equal(request.get('reversePitch'),'1');
+ nodes.reversePitch.checked=false;
+ await nodes.settings.onsubmit({preventDefault(){}});
+ assert.equal(request.get('reversePitch'),'0');
  data.updateStatus='available';data.latestVersion='0.2.0';
  await vm.runInContext('refresh()',sandbox);
  assert(nodes.updateStatus.textContent.includes('0.2.0'));
