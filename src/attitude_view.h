@@ -7,7 +7,9 @@ void attitude_view_update(float pitch, float roll, bool valid, bool calibrating,
 void attitude_view_set_style(uint8_t style);
 void attitude_view_set_status(const char *text);
 void attitude_view_set_battery(int percent, bool charging);
-void attitude_view_set_power_page(bool visible);
+void attitude_view_set_settings_page(bool visible);
+void attitude_view_set_rotation(uint16_t degrees);
+void attitude_view_set_rotate_cb(void (*cb)());
 void attitude_view_set_power_message(const char *message, bool waiting);
 void attitude_view_set_power_cb(void (*cb)());
 void attitude_view_set_calibrate_cb(bool (*cb)());

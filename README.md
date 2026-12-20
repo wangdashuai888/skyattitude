@@ -2,6 +2,14 @@
 
 An aircraft-style attitude indicator for the **Waveshare ESP32-S3-Touch-AMOLED-1.75**, built from SkyGlass. This first prototype uses the onboard QMI8658 motion sensor and runs without an internet connection. It is a demonstration tilt indicator, not an aircraft flight instrument.
 
+## Version 0.2.3: on-device screen rotation
+
+The final swipe screen is now **Settings**. Hold **Rotate 90°** for one second
+and release to cycle through the four mounting angles. The screen, touch
+coordinates and sensor axes rotate together. The orientation is saved and
+can also be selected from the web interface. Level the instrument again
+after changing the mount. The shutdown button remains on Settings.
+
 ## Version 0.2.2: battery and shutdown
 
 Once Wi-Fi setup is complete, the footer shows the battery percentage and

@@ -8,6 +8,7 @@ helpers=s[s.index('bool cardinal('):s.index('void json(')]
 load=s[s.index('void loadSettings()'):s.index('void failUpload(')]
 a=s.index('web.on("/api/settings", HTTP_POST, []() {')+len('web.on("/api/settings", HTTP_POST, []() {')
 handler=s[a:s.index('\n    });',a)]
+rotation_save=s[s.index('bool attitude_web_save_rotation('):s.index('void attitude_web_publish(')]
 pre=r'''
 #include <cassert>
 #include <cstdint>
@@ -45,10 +46,17 @@ int main(){
  defaults();change();assert(code==200&&settings.reversePitch);
  defaults();web.args["reversePitch"]="2";change();assert(code==400&&settings.reversePitch&&saved["reversePitch"]==1);
  defaults();web.args["reversePitch"]="0";change();assert(code==200&&!settings.reversePitch&&saved["reversePitch"]==0);
+ const uint16_t angles[] = {90, 180, 270, 0};
+ for (uint16_t angle : angles) {
+   assert(attitude_web_save_rotation(angle)&&settings.rotation==angle);
+   settings=AttitudeSettings{};loadSettings();assert(settings.rotation==angle);
+ }
+ assert(!attitude_web_save_rotation(45)&&settings.rotation==0);
+ storageOK=false;assert(!attitude_web_save_rotation(90)&&settings.rotation==0);storageOK=true;
  puts("Display settings: save/reload, migration, invalid input, authorization and storage checks passed.");
 }
 '''
 b=R/'build/tests/settings';b.mkdir(parents=True,exist_ok=True)
-p=b/'settings_test.cpp';p.write_text(pre.replace('"attitude_web.h"','"'+(R/'src/attitude_web.h').as_posix()+'"')+helpers+load+'\nvoid change(){'+handler+'}\n'+post)
+p=b/'settings_test.cpp';p.write_text(pre.replace('"attitude_web.h"','"'+(R/'src/attitude_web.h').as_posix()+'"')+helpers+load+rotation_save+'\nvoid change(){'+handler+'}\n'+post)
 test_filter.BUILD=b;test_filter.SOURCE=p
 subprocess.run([str(test_filter.windows_build())],check=True)

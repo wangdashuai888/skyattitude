@@ -14,6 +14,7 @@ void attitude_web_begin();
 void attitude_web_loop();
 const AttitudeSettings &attitude_web_settings();
 bool attitude_web_save_style(uint8_t style);
+bool attitude_web_save_rotation(uint16_t rotation);
 void attitude_web_publish(float pitch, float roll, bool valid, bool calibrating, int batteryPercent, float turnRate = 0, float slip = 0);
 void attitude_web_set_calibrate_cb(bool (*cb)());
 void attitude_web_set_sensor_status(const char *message);

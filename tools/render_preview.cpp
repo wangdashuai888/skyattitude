@@ -163,10 +163,13 @@ int main(int argc, char **argv) {
     attitude_view_set_status("");
     attitude_view_set_battery(72, true);
     if (!capture("battery-footer")) return 4;
-    attitude_view_set_power_page(true);
-    if (!capture("power-screen")) return 4;
+    attitude_view_set_settings_page(true);
+    attitude_view_set_rotation(90);
+    if (!capture("settings-screen")) return 4;
     static int powerCalls = 0;
+    static int rotateCalls = 0;
     attitude_view_set_power_cb([]() { ++powerCalls; });
+    attitude_view_set_rotate_cb([]() { ++rotateCalls; });
     now = lv_tick_get() + 2000;
     const int beforePowerHold = calibrationCalls;
     for (uint32_t elapsed = 0; elapsed <= 1100; elapsed += 20)
@@ -175,12 +178,23 @@ int main(int argc, char **argv) {
     assert(powerCalls == 0 && calibrationCalls == beforePowerHold);
     now += 1200;
     for (uint32_t elapsed = 0; elapsed <= 1100; elapsed += 20)
-        attitude_view_touch_sample(1, now + elapsed, SCREEN_W / 2, SCREEN_H / 2);
+        attitude_view_touch_sample(1, now + elapsed, SCREEN_W / 2, SCREEN_H / 2 + UI_S(28));
     assert(powerCalls == 0);
     attitude_view_touch_sample(0, now + 1120);
     attitude_view_touch_sample(0, now + 1140);
     assert(powerCalls == 1 && calibrationCalls == beforePowerHold);
+    now += 1200;
+    for (uint32_t elapsed = 0; elapsed <= 1100; elapsed += 20)
+        attitude_view_touch_sample(1, now + elapsed, SCREEN_W / 2, SCREEN_H / 2 - UI_S(76));
+    assert(rotateCalls == 0);
+    attitude_view_touch_sample(0, now + 1120);
+    assert(rotateCalls == 1 && powerCalls == 1 && calibrationCalls == beforePowerHold);
     attitude_view_set_power_message("Unplug USB to shut down", true);
+    now += 1200;
+    for (uint32_t elapsed = 0; elapsed <= 1100; elapsed += 20)
+        attitude_view_touch_sample(1, now + elapsed, SCREEN_W / 2, SCREEN_H / 2 - UI_S(76));
+    attitude_view_touch_sample(0, now + 1120);
+    assert(rotateCalls == 1 && powerCalls == 1);
     if (!capture("power-waiting")) return 4;
     puts("Touch callback integration passed, including moving200ms LVGL frames and deferred one-shot release.");
     return 0;

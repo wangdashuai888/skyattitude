@@ -15,7 +15,7 @@ static int batteryPercent = -1;
 static bool wifiSetupComplete = false;
 static uint8_t appliedBrightness = 0;
 static uint16_t appliedRotation = 65535;
-static bool powerPage = false;
+static bool settingsPage = false;
 enum class Shutdown { Idle, Waiting, CuttingPower };
 static Shutdown shutdownState = Shutdown::Idle;
 static uint32_t powerPollAt = 0, usbAbsentAt = 0, powerCutAt = 0;
@@ -82,16 +82,31 @@ static void pollShutdown(uint32_t now) {
 }
 
 static bool stepFace(int step) {
-    constexpr int powerPageIndex = 8;
+    constexpr int settingsPageIndex = 8;
     if (shutdownState == Shutdown::CuttingPower) return false;
-    const int current = powerPage ? powerPageIndex : attitude_web_settings().style;
+    const int current = settingsPage ? settingsPageIndex : attitude_web_settings().style;
     const uint8_t next = (current + step + 9) % 9;
-    if (next != powerPageIndex && !attitude_web_save_style(next)) return false;
-    powerPage = next == powerPageIndex;
-    resetShutdown(); // Leaving the Power screen cancels a pending shutdown.
-    attitude_view_set_power_page(powerPage);
-    if (!powerPage) attitude_view_set_style(next);
+    if (next != settingsPageIndex && !attitude_web_save_style(next)) return false;
+    settingsPage = next == settingsPageIndex;
+    resetShutdown(); // Leaving Settings cancels a pending shutdown.
+    attitude_view_set_settings_page(settingsPage);
+    if (!settingsPage) attitude_view_set_style(next);
     return true;
+}
+
+static void rotateScreen() {
+    if (shutdownState != Shutdown::Idle) return;
+    if (attitude_web_update_busy()) {
+        attitude_view_set_power_message("Firmware update in progress", false);
+        return;
+    }
+    const uint16_t next = (attitude_web_settings().rotation + 90) % 360;
+    if (!attitude_web_save_rotation(next)) {
+        attitude_view_set_power_message("Could not save rotation", false);
+        return;
+    }
+    // The main loop applies rotation to the panel, touch and IMU together.
+    attitude_view_set_power_message("Level again after rotation", false);
 }
 
 static bool calibrate() {
@@ -113,6 +128,7 @@ void setup() {
         attitude_view_set_calibrate_cb(calibrate);
         attitude_view_set_face_step_cb(stepFace);
         attitude_view_set_power_cb(requestShutdown);
+        attitude_view_set_rotate_cb(rotateScreen);
     }
     sensorReady = imu_begin();
     attitude_web_set_calibrate_cb(calibrate);
@@ -127,6 +143,7 @@ void loop() {
         if (displayReady) display::setRotation(settings.rotation);
         appliedRotation = displayReady ? display::rotation() : settings.rotation;
         imu_set_mount(appliedRotation);
+        if (displayReady) attitude_view_set_rotation(appliedRotation);
     }
     if (settings.brightness != appliedBrightness) {
         if (displayReady) display::setBrightness(settings.brightness);

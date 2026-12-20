@@ -30,9 +30,13 @@ bool s_valid = false, s_calibrating = false, s_demo = false;
 char s_status[64] = "Starting sensor";
 int s_battery = -1;
 bool s_charging = false;
-bool s_power_page = false, s_power_waiting = false, s_power_target = false;
+bool s_settings_page = false, s_power_waiting = false;
+enum class SettingsTarget { None, Rotate, Shutdown };
+SettingsTarget s_settings_target = SettingsTarget::None;
+uint16_t s_rotation = 0;
 const char *s_power_message = nullptr;
 void (*s_power_cb)() = nullptr;
+void (*s_rotate_cb)() = nullptr;
 bool (*s_calibrate_cb)() = nullptr;
 bool (*s_face_step_cb)(int) = nullptr;
 TouchHold s_touch_hold;
@@ -137,17 +141,23 @@ void draw(lv_event_t *event) {
     lv_obj_get_coords(s_view, &bounds);
     const int cx = bounds.x1 + SCREEN_W / 2;
     const int cy = bounds.y1 + SCREEN_H / 2;
-    if (s_power_page) {
-        text(ctx, cx, cy - UI_S(142), UI_S(270), "POWER", 0xFFFFFF, &lv_font_montserrat_20);
-        text(ctx, cx, cy - UI_S(76), UI_S(350), "Hold for one second, then release", 0xAAB4BD);
-        panel(ctx, cx, cy - UI_S(28), UI_S(252), UI_S(56), s_power_waiting ? 0x263D52 : 0x7D262B);
-        text(ctx, cx, cy - UI_S(10), UI_S(250), s_power_waiting ? "Cancel shutdown" : "Shut down",
+    if (s_settings_page) {
+        text(ctx, cx, cy - UI_S(176), UI_S(270), "SETTINGS", 0xFFFFFF, &lv_font_montserrat_20);
+        char rotation[32];
+        snprintf(rotation, sizeof(rotation), "Rotation: %u\xC2\xB0", unsigned(s_rotation));
+        text(ctx, cx, cy - UI_S(134), UI_S(300), rotation, 0xAAB4BD);
+        panel(ctx, cx, cy - UI_S(104), UI_S(252), UI_S(56), s_power_waiting ? 0x19212A : 0x263D52);
+        text(ctx, cx, cy - UI_S(87), UI_S(250), "Rotate 90\xC2\xB0",
+             s_power_waiting ? 0x7C8791 : 0xFFFFFF, &lv_font_montserrat_20);
+        text(ctx, cx, cy - UI_S(35), UI_S(350), "Hold for one second, then release", 0xAAB4BD);
+        panel(ctx, cx, cy, UI_S(252), UI_S(56), s_power_waiting ? 0x263D52 : 0x7D262B);
+        text(ctx, cx, cy + UI_S(17), UI_S(250), s_power_waiting ? "Cancel shutdown" : "Shut down",
              0xFFFFFF, &lv_font_montserrat_20);
-        if (s_power_message) text(ctx, cx, cy + UI_S(55), UI_S(360), s_power_message, 0xFFE56B);
-        if (s_power_target && s_touch_message)
-            text(ctx, cx, cy + UI_S(87), UI_S(320), s_touch_message, 0xFFFFFF);
-        text(ctx, cx, cy + UI_S(118), UI_S(325), "Reconnect USB to turn it back on", 0xAAB4BD);
-        text(ctx, cx, cy + UI_S(161), UI_S(235), "Swipe to return", 0xAAB4BD);
+        if (s_power_message) text(ctx, cx, cy + UI_S(67), UI_S(360), s_power_message, 0xFFE56B);
+        if (s_settings_target != SettingsTarget::None && s_touch_message)
+            text(ctx, cx, cy + UI_S(89), UI_S(320), s_touch_message, 0xFFFFFF);
+        text(ctx, cx, cy + UI_S(117), UI_S(325), "Reconnect USB to turn it back on", 0xAAB4BD);
+        text(ctx, cx, cy + UI_S(152), UI_S(235), "Swipe to return", 0xAAB4BD);
         return;
     }
     const int radius = UI_S(217);
@@ -348,14 +358,14 @@ void attitude_view_update(float pitch, float roll, bool valid, bool calibrating,
     s_valid = valid;
     s_calibrating = calibrating;
     s_demo = demo;
-    if (s_view && !s_power_page) lv_obj_invalidate(s_view);
+    if (s_view && !s_settings_page) lv_obj_invalidate(s_view);
 }
 
 void attitude_view_set_status(const char *value) {
     if (!value) value = "";
     if (strncmp(s_status, value, sizeof(s_status) - 1) == 0) return;
     snprintf(s_status, sizeof(s_status), "%s", value);
-    if (s_view && !s_power_page) lv_obj_invalidate(s_view);
+    if (s_view && !s_settings_page) lv_obj_invalidate(s_view);
 }
 
 void attitude_view_set_battery(int percent, bool charging) {
@@ -363,21 +373,28 @@ void attitude_view_set_battery(int percent, bool charging) {
     if (s_battery == percent && s_charging == charging) return;
     s_battery = percent;
     s_charging = charging;
-    if (s_view && !s_power_page && !*s_status) lv_obj_invalidate(s_view);
+    if (s_view && !s_settings_page && !*s_status) lv_obj_invalidate(s_view);
 }
 
-void attitude_view_set_power_page(bool visible) {
-    if (s_power_page == visible) return;
-    s_power_page = visible;
-    s_power_target = false;
+void attitude_view_set_settings_page(bool visible) {
+    if (s_settings_page == visible) return;
+    s_settings_page = visible;
+    s_settings_target = SettingsTarget::None;
     if (s_view) lv_obj_invalidate(s_view);
 }
+void attitude_view_set_rotation(uint16_t degrees) {
+    if (s_rotation == degrees) return;
+    s_rotation = degrees;
+    if (s_view && s_settings_page) lv_obj_invalidate(s_view);
+}
+
+void attitude_view_set_rotate_cb(void (*cb)()) { s_rotate_cb = cb; }
 
 void attitude_view_set_power_message(const char *message, bool waiting) {
     if (s_power_message == message && s_power_waiting == waiting) return;
     s_power_message = message;
     s_power_waiting = waiting;
-    if (s_view && s_power_page) lv_obj_invalidate(s_view);
+    if (s_view && s_settings_page) lv_obj_invalidate(s_view);
 }
 
 void attitude_view_set_power_cb(void (*cb)()) { s_power_cb = cb; }
@@ -388,13 +405,22 @@ void attitude_view_set_face_step_cb(bool (*cb)(int step)) { s_face_step_cb = cb;
 
 bool attitude_view_touch_sample(int contacts, uint32_t nowMs, int x, int y) {
     const TouchHold::Result result = s_touch_hold.update(contacts, nowMs, x, y);
-    if (s_power_page && contacts == 1 && result.pressed) {
-        const bool onButton = abs(x - SCREEN_W / 2) <= UI_S(126) && abs(y - SCREEN_H / 2) <= UI_S(28);
-        s_power_target = onButton && (result.heldMs == 0 || s_power_target);
+    if (s_settings_page && contacts == 1 && result.pressed) {
+        SettingsTarget target = SettingsTarget::None;
+        if (abs(x - SCREEN_W / 2) <= UI_S(126)) {
+            const int dy = y - SCREEN_H / 2;
+            if (!s_power_waiting && dy >= -UI_S(104) && dy <= -UI_S(48))
+                target = SettingsTarget::Rotate;
+            else if (dy >= 0 && dy <= UI_S(56))
+                target = SettingsTarget::Shutdown;
+        }
+        if (result.heldMs == 0) s_settings_target = target;
+        else if (target != s_settings_target) s_settings_target = SettingsTarget::None;
     }
     if (result.trigger) {
-        if (s_power_page) {
-            if (s_power_target && s_power_cb) s_power_cb();
+        if (s_settings_page) {
+            if (s_settings_target == SettingsTarget::Shutdown && s_power_cb) s_power_cb();
+            else if (s_settings_target == SettingsTarget::Rotate && s_rotate_cb) s_rotate_cb();
             touch_message(nullptr, nowMs);
         } else {
             const bool accepted = s_calibrate_cb && s_calibrate_cb();
@@ -405,15 +431,16 @@ bool attitude_view_touch_sample(int contacts, uint32_t nowMs, int x, int y) {
     } else if (result.faceStep) {
         const bool saved = s_face_step_cb && s_face_step_cb(result.faceStep);
         touch_message(saved ? nullptr : "COULD NOT SAVE FACE", nowMs);
-    } else if (result.pressed && !result.moved && (!s_power_page || s_power_target)) {
-        const char *prompt = s_power_page ? (result.armed ? "Release to confirm" : "Keep holding") :
+    } else if (result.pressed && !result.moved &&
+               (!s_settings_page || s_settings_target != SettingsTarget::None)) {
+        const char *prompt = s_settings_page ? (result.armed ? "Release to confirm" : "Keep holding") :
                              (result.armed ? "RELEASE TO LEVEL" : "HOLD 1 SECOND TO LEVEL");
         touch_message(prompt, nowMs, true);
     } else if (s_touch_message_persistent ||
                (s_touch_message && uint32_t(nowMs - s_touch_message_at) >= 2500)) {
         touch_message(nullptr, nowMs);
     }
-    if (!result.pressed) s_power_target = false;
+    if (!result.pressed) s_settings_target = SettingsTarget::None;
     return result.pressed;
 }
 
