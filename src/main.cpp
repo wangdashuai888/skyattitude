@@ -173,14 +173,15 @@ void loop() {
             state.valid = true;
             state.calibrating = false;
         }
-        // Map board tilt to the aircraft pitch convention at the display boundary.
+        // Map board tilt to aircraft conventions at the display boundary.
         const float pitch = settings.reversePitch ? state.pitch : 0.0f - state.pitch;
-        attitude_web_publish(pitch, state.roll, state.valid,
+        const float roll = settings.reverseRoll ? state.roll : 0.0f - state.roll;
+        attitude_web_publish(pitch, roll, state.valid,
                              state.calibrating, batteryPercent, state.turnRate, state.slip);
         attitude_web_set_sensor_status(imu_status());
         if (displayReady) {
             attitude_view_set_style(settings.style);
-            attitude_view_update(pitch, state.roll, state.valid,
+            attitude_view_update(pitch, roll, state.valid,
                                  state.calibrating, settings.demo, state.turnRate, state.slip);
             const char *network = attitude_web_status();
             wifiSetupComplete = wifiSetupComplete || attitude_web_is_online();
